@@ -487,7 +487,7 @@ const CUT = {
   "nashville-tenders":"img/10.png", "lumpys-tenders":"img/11.png", "bufalo-tenders":"img/10.png", "bbq-tenders":"img/11.png",
   "combo-burger":"img/12.png", "combo-nash-burger":"img/12.png", "combo-tender":"img/13.png", "combo-nash-tender":"img/13.png",
   "chicken-crisscut":"img/14.png", "papas":"img/criss.png", "cheese-stick":"img/15.png", "mac":"img/16.png",
-  "refresco":"img/refresco.svg"
+  "refresco":"img/latas.png", "galleta":"img/galleta.png"
 };
 const DRINKS = ["Coca-Cola","Sprite","Fresca","Agua"];
 const CATS = [
@@ -527,9 +527,9 @@ const P = [
   {id:"mac", cat:"sides", n:"Mac & Cheese", p:85, w:"Mac", t:"gun", tag:"Cremoso", hot:0,
    d:"Pasta con salsa de queso."},
   {id:"refresco", cat:"postre", n:"Refresco", p:45, w:"Frío", t:"flame", tag:"Bebida", hot:0, noSauce:true, drink:true,
-   d:"Coca-Cola, Sprite, Fresca o agua."},
-  {id:"galleta", cat:"postre", n:"Galleta", p:65, w:"Dulce", t:"peach", tag:"Dulce", hot:0, cookie:true, noSauce:true,
-   d:"Galleta de la casa."}
+   d:"Lata fría: Coca-Cola, Sprite, Fresca o agua."},
+  {id:"galleta", cat:"postre", n:"Galleta", p:65, w:"Dulce", t:"peach", tag:"Dulce", hot:0, noSauce:true,
+   d:"Galleta grande de la casa con chispas de chocolate."}
 ];
 const by = Object.fromEntries(P.map(p=>[p.id,p]));
 const fmt = v => "$" + v.toLocaleString("es-MX");
