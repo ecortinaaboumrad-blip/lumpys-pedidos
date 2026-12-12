@@ -130,6 +130,8 @@ section.cat{padding-top:56px;scroll-margin-top:140px}
 .sc[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--peach)}
 .sc[aria-pressed="true"]::after{content:"✓";font-size:11px;color:var(--gun)}
 .dk,.dk2{display:inline-flex;align-items:center;padding:6px 12px;border-radius:99px;border:2px solid var(--line);background:var(--cream);font-size:12.5px;font-weight:600;transition:transform .25s var(--pop),background .2s,color .2s}
+.zona{display:grid;gap:6px;margin:-2px 0 10px}.zona .ghost{padding:9px 12px}
+#zonaSt.ok{color:#1f7a3b;font-weight:600}#zonaSt.no{color:#c0321a;font-weight:600}
 .dk[aria-pressed="true"],.dk2[aria-pressed="true"]{background:var(--smoky);border-color:var(--smoky);color:var(--peach)}
 #pDk .sx{margin-bottom:10px}
 .act{display:flex;gap:8px;margin-top:8px}
@@ -446,9 +448,12 @@ textarea:focus{border-color:var(--smoky);outline:none}
       <div id="clubSt"></div>
       <div class="seg" role="radiogroup" aria-label="Entrega">
         <label><input type="radio" name="ent" value="pickup" checked><span>Recoger en Londres 117</span></label>
-        <label><input type="radio" name="ent" value="delivery"><span>A domicilio</span></label>
+        <label><input type="radio" name="ent" value="delivery"><span>A domicilio · 1 km</span></label>
       </div>
-      <label class="fl" id="addrWrap" hidden>Dirección<input id="coAddr" autocomplete="street-address" placeholder="Calle, número, colonia"></label>
+      <div id="addrWrap" hidden>
+        <label class="fl">Dirección<input id="coAddr" autocomplete="street-address" placeholder="Calle, número, colonia"></label>
+        <div class="zona"><button class="ghost" type="button" id="gps">📍 Usar mi ubicación</button><p class="hint" id="zonaSt">Entregamos a 1 km alrededor de Londres 117 · pedido mínimo $400.</p></div>
+      </div>
       <div class="seg" id="paySeg" role="radiogroup" aria-label="Pago"></div>
       <p class="hint" id="payHint"></p>
       <button class="addb wa" type="submit" id="coBtn"><span>Enviar por WhatsApp</span><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.7a10.7 10.7 0 0 1-5.5-1.5l-.4-.2-3.9 1 1-3.8-.2-.4A10.7 10.7 0 1 1 16 26.7zm5.9-8c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.8 8.8 0 0 1-4.4-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.8 5 2.1.9 3 .9 4 .8.7-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5l-.6-.4z"/></svg></button>
@@ -466,6 +471,10 @@ textarea:focus{border-color:var(--smoky);outline:none}
 const WHATSAPP_TIENDA = "5518013373";
 const SUCURSAL = "Londres 117";
 const DIRECCION = "Londres 117, Col. Juárez, CDMX";
+/* A domicilio: solo dentro de RADIO_KM alrededor de la tienda y con pedido mínimo */
+const TIENDA = {lat:19.42565, lon:-99.16418};
+const RADIO_KM = 1;
+const MIN_DOMICILIO = 400;
 /* URL de la App web de Google Apps Script (termina en /exec). Vacío = sin base de clientes ni Club. */
 const API_URL = "";
 /* Transferencia: si llenas la CLABE aparece la opción "Transferencia" */
@@ -489,7 +498,7 @@ const CUT = {
   "chicken-crisscut":"img/14.png", "papas":"img/criss.png", "cheese-stick":"img/15.png", "mac":"img/16.png",
   "refresco":"img/latas.png", "galleta":"img/galleta.png"
 };
-const DRINKS = ["Coca-Cola","Sprite","Fresca","Agua"];
+const DRINKS = ["Coca-Cola","Coca-Cola Light","Coca-Cola Zero","Sprite","Sprite Zero","Fanta","Fresca","Sidral Mundet","Agua"];
 const CATS = [
   {id:"combos", n:"Combos", s:"Con papas waffle y bebida."},
   {id:"burgers", n:"Sandwiches", s:"Pechuga entera, marinada y empanizada, en pan suave."},
@@ -527,7 +536,7 @@ const P = [
   {id:"mac", cat:"sides", n:"Mac & Cheese", p:85, w:"Mac", t:"gun", tag:"Cremoso", hot:0,
    d:"Pasta con salsa de queso."},
   {id:"refresco", cat:"postre", n:"Refresco", p:45, w:"Frío", t:"flame", tag:"Bebida", hot:0, noSauce:true, drink:true,
-   d:"Lata fría: Coca-Cola, Sprite, Fresca o agua."},
+   d:"Lata fría: Coca-Cola, Light, Zero, Sprite, Sprite Zero, Fanta, Fresca, Sidral Mundet o agua."},
   {id:"galleta", cat:"postre", n:"Galleta", p:65, w:"Dulce", t:"peach", tag:"Dulce", hot:0, noSauce:true,
    d:"Galleta grande de la casa con chispas de chocolate."}
 ];
@@ -720,6 +729,7 @@ function orderText(r){
     (name?`*Nombre:* ${name}\n`:"")+
     (tel.length===10?`*Tel:* ${tel}\n`:"")+
     `*Entrega:* ${isDel?`A domicilio · ${addr}`:"Recoger en "+SUCURSAL}\n`+
+    (isDel&&geo?`📍 ${mapsLink()} (${geo.src==="gps"?"ubicación del cel":"dirección"}, ${geo.km.toFixed(2)} km)\n`:"")+
     `*Pago:* ${PAYLBL[p]}${r&&r.pagado?" · PAGADO EN LÍNEA ✅ (verificar folio)":""}${r&&r.pagoPend?" · pendiente de acreditar":""}${r&&r.nota?` (${r.nota})`:""}\n\n`+
     cart.map(l=>{ const p=by[l.id], st=sTxt(l.sauces);
       return `• ${l.q}× ${p.n} — ${fmt(unit(l)*l.q)}${l.drink?`\n   Bebida: ${l.drink}`:""}${st?`\n   + Salsa extra: ${st}`:""}${l.note?`\n   Nota: ${l.note}`:""}`; }).join("\n")+
@@ -727,8 +737,43 @@ function orderText(r){
     `\n\n*TOTAL: ${fmt(tot)}*`+(origen!=="directo"?`\n_Origen: ${origen}_`:"");
 }
 function copyTxt(txt,msg){ const ok=()=>toast(msg); if(navigator.clipboard) navigator.clipboard.writeText(txt).then(ok,()=>fb(txt,ok)); else fb(txt,ok); }
-document.querySelectorAll('input[name="ent"]').forEach(r=>r.addEventListener("change",()=>{ $("#addrWrap").hidden = ent()!=="delivery"; }));
+document.querySelectorAll('input[name="ent"]').forEach(r=>r.addEventListener("change",()=>{ $("#addrWrap").hidden = ent()!=="delivery";
+  if(ent()==="delivery"){ const neto=total()-discount(); if(neto<MIN_DOMICILIO) toast(`A domicilio: mínimo ${fmt(MIN_DOMICILIO)} · llevas ${fmt(neto)}`); if($("#coAddr").value.trim()&&!geo) geocode(); } }));
 try{ $("#coName").value=localStorage.getItem("lumpys-name")||""; $("#coAddr").value=localStorage.getItem("lumpys-addr")||""; $("#coTel").value=localStorage.getItem("lumpys-tel")||""; }catch(e){}
+
+/* ===== Zona de entrega (1 km) ===== */
+let geo=null, geoBusy=null;
+function kmTo(lat,lon){ const R=6371,r=Math.PI/180,dLa=(lat-TIENDA.lat)*r,dLo=(lon-TIENDA.lon)*r;
+  const a=Math.sin(dLa/2)**2+Math.cos(TIENDA.lat*r)*Math.cos(lat*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(a)); }
+function zonaMsg(t,cls){ const z=$("#zonaSt"); z.textContent=t; z.className="hint "+(cls||""); }
+function setGeo(lat,lon,src){
+  geo={lat,lon,src,km:kmTo(lat,lon)};
+  const k=geo.km<1?Math.round(geo.km*1000)+" m":geo.km.toFixed(1)+" km";
+  if(geo.km<=RADIO_KM) zonaMsg(`✓ Estás a ${k} de Londres 117: sí llegamos. Mínimo ${fmt(MIN_DOMICILIO)}.`,"ok");
+  else zonaMsg(`✗ Estás a ${k}. Solo entregamos a ${RADIO_KM} km de Londres 117; puedes pedir para recoger.`,"no");
+  return geo;
+}
+function geocode(){
+  const q=$("#coAddr").value.trim(); if(q.length<6) return Promise.resolve(null);
+  if(geo&&geo.q===q) return Promise.resolve(geo);
+  const d=.03, vb=[TIENDA.lon-d,TIENDA.lat+d,TIENDA.lon+d,TIENDA.lat-d].join(",");
+  zonaMsg("Buscando tu dirección…");
+  geoBusy=fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=mx&bounded=1&viewbox=${vb}&q=${encodeURIComponent(q+", Ciudad de México")}`)
+    .then(r=>r.json()).then(a=>{
+      if(!a||!a.length){ geo=null; zonaMsg("No encontramos esa dirección cerca de Londres 117. Revisa calle y colonia o toca «Usar mi ubicación».","no"); return null; }
+      const g=setGeo(+a[0].lat,+a[0].lon,"dir"); g.q=q; return g; })
+    .catch(()=>{ zonaMsg("No pudimos revisar la dirección. Toca «Usar mi ubicación».","no"); return null; })
+    .finally(()=>{ geoBusy=null; });
+  return geoBusy;
+}
+let gT; $("#coAddr").addEventListener("input",()=>{ if(geo&&geo.src==="dir") geo=null; clearTimeout(gT); gT=setTimeout(geocode,1200); });
+$("#gps").addEventListener("click",()=>{
+  if(!navigator.geolocation){ zonaMsg("Tu cel no deja compartir ubicación. Escribe tu dirección.","no"); return; }
+  zonaMsg("Buscando tu ubicación…");
+  navigator.geolocation.getCurrentPosition(p=>setGeo(p.coords.latitude,p.coords.longitude,"gps"),
+    ()=>zonaMsg("No pudimos leer tu ubicación. Dale permiso o escribe tu dirección.","no"),{enableHighAccuracy:true,timeout:12000});
+});
+const mapsLink=()=>geo?`https://maps.google.com/?q=${geo.lat.toFixed(6)},${geo.lon.toFixed(6)}`:"";
 
 /* ===== Confirmación ===== */
 let pending=null, doneSt=null;
@@ -755,18 +800,28 @@ function showDone(r){
 function sent(){ doneSt="sent"; cart=[]; save(); try{ localStorage.removeItem("lumpys-pending"); }catch(e){} $("#cartN").textContent=0; $("#fab").classList.remove("show"); toast("¡Gracias! Lumpy ya está en la freidora 🔥"); }
 function resetDone(){ doneSt=null; pending=null; $("#done").hidden=true; $("#items").hidden=false; paintCart(); }
 
-$("#co").addEventListener("submit",e=>{
+$("#co").addEventListener("submit",async e=>{
   e.preventDefault();
   const nm=$("#coName"), ad=$("#coAddr"), tl=$("#coTel"), del=ent()==="delivery", tel=telv();
   nm.classList.toggle("err",!nm.value.trim()); ad.classList.toggle("err",del&&!ad.value.trim()); tl.classList.toggle("err",tel.length!==10);
   if(!nm.value.trim()){ nm.focus(); toast("Escribe tu nombre"); return; }
   if(tel.length!==10){ tl.focus(); toast("Escribe tu WhatsApp a 10 dígitos"); return; }
   if(del&&!ad.value.trim()){ ad.focus(); toast("Escribe tu dirección"); return; }
+  let waited=false;
+  if(del){
+    const neto=total()-discount();
+    if(neto<MIN_DOMICILIO){ toast(`A domicilio el mínimo es ${fmt(MIN_DOMICILIO)} · te faltan ${fmt(MIN_DOMICILIO-neto)}`); return; }
+    if(!geo||geo.src==="dir"&&geo.q!==ad.value.trim()){ waited=true; await (geoBusy||geocode()); }
+    if(!geo){ toast("Confirma tu ubicación para revisar si llegamos"); return; }
+    if(geo.km>RADIO_KM){ toast(`Estás fuera de zona (${geo.km.toFixed(1)} km). Puedes pedir para recoger.`); return; }
+  }
   try{ localStorage.setItem("lumpys-name",nm.value.trim()); localStorage.setItem("lumpys-addr",ad.value.trim()); localStorage.setItem("lumpys-tel",tel); }catch(err){}
   const num=storeNum();
   if(!API_URL){
     if(num.length!==10){ copyTxt(orderText(),"Falta el WhatsApp de la tienda · pedido copiado"); return; }
-    window.open(`https://wa.me/52${num}?text=${encodeURIComponent(orderText())}`,"_blank","noopener"); return;
+    const wa=`https://wa.me/52${num}?text=${encodeURIComponent(orderText())}`;
+    // si esperamos a revisar la dirección, el cel bloquea la ventana nueva: abrir en la misma
+    if(waited) location.href=wa; else window.open(wa,"_blank","noopener"); return;
   }
   const btn=$("#coBtn"), p=pay(); btn.disabled=true; $("#coBtn span").textContent="Enviando…";
   api({action:"order",nombre:nm.value.trim(),tel,entrega:del?"delivery":"pickup",direccion:ad.value.trim(),pago:p,origen,
